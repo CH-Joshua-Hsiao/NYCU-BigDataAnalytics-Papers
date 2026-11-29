@@ -1,2 +1,7 @@
 __pycache__/
 ~$*.pptx
+
+# YouBike 收集到的即時資料與記錄（在各自機器上重新收集，不進版控）
+youbike/data/
+youbike/*.csv
+youbike/collector.log
