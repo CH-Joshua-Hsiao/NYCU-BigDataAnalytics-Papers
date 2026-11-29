@@ -41,3 +41,19 @@ python collect_youbike.py
 
 > 收集到的 `data/` 與 `collector.log` 已在 `.gitignore` 排除，不會進版控。
 > 每台機器各自收集自己的資料。
+
+## 雲端自動收集（建議，不中斷）
+
+桌機會關機/斷線，長期收集請用 GitHub Actions（public repo 免費無限額度）。
+
+- 腳本：`cloud_snapshot.py` — 單次抓一筆 YouBike（gzip 快照）+ 台北 4 點 Open-Meteo 即時天氣（免 API key）。
+- 排程：`.github/workflows/collect.yml` — 每 5 分鐘觸發一次。
+- 資料存在獨立的 **`data` 分支**，不汙染 `main`：
+  - `youbike/YYYY-MM-DD/HHMMSS.csv.gz` — 全站快照
+  - `weather/YYYY-MM-DD/HHMMSS.csv` — 4 點天氣
+- 時間皆為台北時間 (UTC+8)，實際抓取時刻以 `pulled_at` 欄為準。
+- ⚠️ GitHub 排程 cron 不保證準時，尖峰可能延遲數分鐘或偶爾跳過，時間格點會略有抖動。
+
+本機測試一次：`python youbike/cloud_snapshot.py --outdir ./_test_out`
+
+取回累積資料：`git fetch origin data && git worktree add ../ybdata data`（或到 GitHub 上看 `data` 分支）。

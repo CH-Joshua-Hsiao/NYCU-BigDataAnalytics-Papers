@@ -1,0 +1,62 @@
+name: Collect YouBike + Weather
+
+# 每 5 分鐘抓一次 YouBike 全站狀態 + 台北天氣，存進 data 分支。
+# 注意：GitHub 排程 cron 不保證準時，尖峰時可能延遲數分鐘或偶爾跳過一次，
+# 實際抓取時間以 CSV 的 pulled_at 欄為準。
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}   # 允許在 Actions 頁手動觸發測試
+
+permissions:
+  contents: write
+
+# 避免兩次排程重疊造成 push 衝突
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code (main)
+        uses: actions/checkout@v4
+
+      - name: Checkout data branch
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: datastore
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install requests
+
+      - name: Collect snapshot
+        run: python youbike/cloud_snapshot.py --outdir datastore
+
+      - name: Commit & push to data branch
+        working-directory: datastore
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "本輪無新資料，略過"
+            exit 0
+          fi
+          git commit -m "data: snapshot $(TZ=Asia/Taipei date +%Y-%m-%dT%H:%M:%S%z)"
+          for i in 1 2 3 4 5; do
+            if git pull --rebase origin data && git push origin HEAD:data; then
+              echo "push 成功"
+              exit 0
+            fi
+            echo "push 衝突，重試 $i/5"
+            sleep 5
+          done
+          echo "push 連續失敗"
+          exit 1
