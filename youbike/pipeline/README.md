@@ -1,0 +1,49 @@
+# 訓練管線（骨架）
+
+三步：收集的快照 → 對齊面板（含特徵）→ 監督式樣本 → baseline + LightGBM 消融。
+
+> 資料還在累積中，現在跑只是驗證管線能通；累積幾天後 horizon 才有意義。
+
+## 前置
+```bash
+pip install pandas numpy scikit-learn lightgbm pyarrow   # 都已驗證可用
+python features/mrt_distance.py          # 先產生 station_mrt_features.csv (C 層)
+```
+雲端資料先取回：`git fetch origin data && git worktree add ../ybdata data`
+
+## 三步
+```bash
+# 1) 組裝對齊面板（youbike + 捷運 + 假日 + 天氣）
+python pipeline/dataset.py --data-dir ../ybdata --out pipeline/panel.parquet
+#    （用本機資料就 --data-dir data）
+
+# 2) 建監督式樣本：lags 回看 60 分鐘、預測 +30 分鐘
+python pipeline/make_supervised.py --panel pipeline/panel.parquet \
+       --horizon 6 --lags 12 --out pipeline/supervised.parquet
+
+# 3) 訓練 + 消融（輸出 pipeline/results.csv）
+python pipeline/train.py --supervised pipeline/supervised.parquet --test-frac 0.25
+```
+
+## 特徵群（消融逐層加入）
+| 群 | 內容 |
+|---|---|
+| A 歷史 | occ 當前值、occ_lag_1..L、滾動平均、變化率 |
+| B 時間 | hour_sin/cos、dow、週末、假日、尖峰 |
+| C 地理/捷運 | lat/lon、容量、到最近捷運距離、500m 內捷運數 |
+| D 天氣 | 溫度、降雨、濕度、風速（指派最近天氣點） |
+| E 鄰居 | k 最近站當下 occ 平均 |
+
+## 目標與指標
+- 目標：t+horizon 的占用率 `occ`（= 可借車 / 總車柱）。
+- 回歸指標：`MAE_occ`、`RMSE_occ`、換算車輛數 `MAE_bikes`。
+- 分類指標：`stockout_F1`（是否缺車 = 可借車 0）。
+- 切分：嚴格**時間切分**（前段訓練、後段測試，不洗牌）。
+
+## 下一步（骨架 → 完整）
+- [ ] 多 horizon（+15/30/60）各跑一輪，比較表
+- [ ] 分情境評估：捷運旁 vs 非、尖峰 vs 離峰、雨天 vs 晴天
+- [ ] 進階模型：ST-GNN / TFT 接到同一評估介面
+- [ ] Streamlit 地圖 demo（缺車風險）
+
+> `panel.parquet` / `supervised.parquet` / `results.csv` 等產出已在 `.gitignore` 排除。

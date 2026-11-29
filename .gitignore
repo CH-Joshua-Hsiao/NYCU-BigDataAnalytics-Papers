@@ -5,3 +5,11 @@ __pycache__/
 youbike/data/
 youbike/*.csv
 youbike/collector.log
+
+# 特徵/管線的衍生產出（可由腳本重建；mrt_stations.csv 保留為 Overpass 快取）
+youbike/features/station_mrt_features.csv
+youbike/features/calendar_*.csv
+youbike/features/tw_calendar_*.json
+youbike/pipeline/*.parquet
+youbike/pipeline/results.csv
+youbike/_test_out/
