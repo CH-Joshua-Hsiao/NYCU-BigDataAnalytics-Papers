@@ -44,6 +44,6 @@ python pipeline/train.py --supervised pipeline/supervised.parquet --test-frac 0.
 - [ ] 多 horizon（+15/30/60）各跑一輪，比較表
 - [ ] 分情境評估：捷運旁 vs 非、尖峰 vs 離峰、雨天 vs 晴天
 - [ ] 進階模型：ST-GNN / TFT 接到同一評估介面
-- [ ] Streamlit 地圖 demo（缺車風險）
+- [x] Streamlit 地圖 demo（缺車風險）骨架 → `app/stockout_map.py`（即時版；predict_risk() 是接真模型的接口）
 
 > `panel.parquet` / `supervised.parquet` / `results.csv` 等產出已在 `.gitignore` 排除。
