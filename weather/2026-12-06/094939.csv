@@ -1,0 +1,5 @@
+pulled_at,point_id,point_name,req_lat,req_lon,obs_time,temperature_2m,relative_humidity_2m,precipitation,rain,weather_code,wind_speed_10m,wind_direction_10m
+2026-12-06T09:49:39+08:00,north,Beitou-Shilin,25.12,121.52,2026-12-06T09:45,27.5,62,0.0,0.0,0,3.8,183
+2026-12-06T09:49:39+08:00,east,Neihu-Nangang,25.06,121.59,2026-12-06T09:45,28.1,61,0.0,0.0,0,0.7,256
+2026-12-06T09:49:39+08:00,central,Xinyi-Daan,25.03,121.55,2026-12-06T09:45,27.2,61,0.0,0.0,0,3.8,183
+2026-12-06T09:49:39+08:00,west,Wanhua-Zhongzheng,25.03,121.5,2026-12-06T09:45,27.2,61,0.0,0.0,0,3.8,183
