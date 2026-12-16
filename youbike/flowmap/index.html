@@ -109,6 +109,10 @@
   .reclist .r2{font-size:11.5px; color:var(--ink2); margin-top:2px; font-variant-numeric:tabular-nums}
   .reclist .ok{color:#2bb673; font-weight:650; font-size:12px; white-space:nowrap}
   .reclist .bad{color:var(--red); font-weight:600; font-size:11.5px; white-space:nowrap}
+  .trip{margin:10px 0 2px; padding:8px 10px; border-radius:8px; font-size:12.5px;
+        background:rgba(107,91,214,.1); border:1px solid rgba(107,91,214,.35)}
+  .trip b{font-weight:700; color:#6b5bd6}
+  .trip .r2{font-size:11px; color:var(--ink3); margin-top:3px; line-height:1.5}
   .sparklab{display:flex; justify-content:space-between; font-size:10.5px; color:var(--ink3); margin-top:4px}
 
   .timeline{height:72px; border-top:1px solid var(--line); background:var(--panel); position:relative; flex:none}
@@ -360,11 +364,34 @@ function drawRec(){
     ctx.beginPath(); ctx.arc(x,y,r,0,7);
     ctx.fillStyle='rgba('+col[0]+','+col[1]+','+col[2]+','+a+')'; ctx.fill();
   }
+  if(startPt&&endPt) drawTripLine();
   if(startPt) drawPt(startPt,'borrow','#3d8bff');
   if(endPt)   drawPt(endPt,'return','#f5a524');
   const sig=cur+'|'+recRadius+'|'+(startPt?startPt.lon.toFixed(4)+startPt.lat.toFixed(4)+startPt.rad:'-')
             +'|'+(endPt?endPt.lon.toFixed(4)+endPt.lat.toFixed(4)+endPt.rad:'-');
   if(sig!==lastRecSig){ lastRecSig=sig; updateRecPanel(); }
+}
+// Straight-line trip distance (m) between the two points, and a rough ride-time
+// estimate: no real routing, so apply a 1.3x road-detour factor at 13 km/h.
+function tripDist(){ return Math.hypot((endPt.lon-startPt.lon)*proj.kx, endPt.lat-startPt.lat)*111320; }
+function tripMins(d){ return Math.max(1, Math.round(d*1.3/1000/13*60)); }
+function drawTripLine(){
+  const x1=projX(startPt.lon)*z+panX, y1=projY(startPt.lat)*z+panY;
+  const x2=projX(endPt.lon)*z+panX,   y2=projY(endPt.lat)*z+panY;
+  ctx.save();
+  ctx.setLineDash([9,6]); ctx.lineCap='round';
+  ctx.strokeStyle='rgba(107,91,214,.9)'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.setLineDash([]);
+  const mx=(x1+x2)/2, my=(y1+y2)/2, d=tripDist(), mins=tripMins(d);
+  const txt=(d>=1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m')+' · 約 '+mins+' 分';
+  ctx.font='600 12px system-ui,sans-serif';
+  const w=ctx.measureText(txt).width+16;
+  ctx.fillStyle='rgba(107,91,214,.96)';
+  ctx.beginPath(); ctx.roundRect(mx-w/2, my-11, w, 22, 7); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(txt, mx, my);
+  ctx.restore(); ctx.textAlign='start'; ctx.textBaseline='alphabetic';
 }
 function recSection(title,pt,intent,unit,emptyWord){
   const S=PRED.stations;
@@ -385,6 +412,11 @@ function updateRecPanel(){
   const body=$('detailBody');
   let html='<div class="nm">行程建議</div>'+
     '<div class="meta">'+PRED.labels[cur]+' · 各點以 +30 分預測評估</div>';
+  if(startPt&&endPt){
+    const d=tripDist(), mins=tripMins(d);
+    html+='<div class="trip">🚲 行程主線 <b>'+(d>=1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m')+
+      '</b> · 騎乘約 <b>'+mins+' 分</b><div class="r2">直線距離估計(×1.3 繞路、13 km/h),非實際路徑</div></div>';
+  }
   html+=recSection('① 出發 · 借車',startPt,'borrow','預測可借','無車');
   html+=recSection('② 終點 · 還車',endPt,'return','預測空位','滿位');
   body.innerHTML=html;
