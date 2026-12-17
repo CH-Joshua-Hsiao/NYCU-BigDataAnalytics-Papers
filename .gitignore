@@ -6,6 +6,10 @@ youbike/data/
 youbike/*.csv
 youbike/collector.log
 
+# 隊友整理好的大型快照壓縮檔與解壓目錄（約 1.3 GB，各自下載，不進版控）
+processed_*.zip
+processed_*/
+
 # 特徵/管線的衍生產出（可由腳本重建；mrt_stations.csv 保留為 Overpass 快取）
 youbike/features/station_mrt_features.csv
 youbike/features/calendar_*.csv

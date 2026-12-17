@@ -159,6 +159,89 @@ python summarize.py   # 產生彙總表 + compare_methods.png
 彙總圖:`youbike/model/compare_methods.png`。
 CSV:`C:/NYCU/youbike_data/cmp_{reg,clf,ablation}_h{15,30,60}.csv`。
 
+> §7 的 ablation 是**逐層疊加**(cumulative):每個變體都從頭重訓,特徵由少到多。
+> 下面 §7.1 用**逐層拿掉**(leave-one-out)從另一個角度驗證,結論一致但更細緻。
+
+---
+
+## 7.1 進階 ablation:Leave-One-Out — `run_loo.py`
+
+逐層疊加會受「加入順序」影響(先加的層會先把共享訊號吃掉)。**LOO** 改成:
+先訓練**完整模型**,再**一次拿掉一整層**重訓,看少了它掉多少 → **與順序無關**。
+
+| 拿掉的層 | PR-AUC | 相對完整模型 |
+|---|---|---|
+| (完整,23 特徵) | **0.8206** | — |
+| − temporal | 0.463 | **−0.358(骨幹,模型崩潰)** |
+| − geo | 0.804 | −0.0163 |
+| − calendar | 0.810 | −0.0105 |
+| − weather | 0.821 | +0.0008(雜訊,拿掉反而略升) |
+
+**兩種方法一致**:temporal 是骨幹、geo 是最有用的外加層、weather ≈ 0(可直接拿掉)。
+**LOO 多揭露一件事**:calendar 其實帶 **~+0.011**,逐層疊加因為把它排在 temporal 後面、
+訊號重疊而低估成 +0.001。
+
+```bash
+python run_loo.py --table C:/NYCU/youbike_data/model_table_2026-11.parquet --horizon 30 \
+    --out C:/NYCU/youbike_data/cmp_loo_h30.csv
+```
+
+> 投影片:`youbike/YouBike-LOO-ablation.pptx`(第 1 頁)。
+
+---
+
+## 7.2 準確度 × 地點 — `run_geo_breakdown.py`
+
+既然 geo 幫助最大,就把測試集**按地理條件切片**看準在哪、難在哪
+(用**不受盛行率影響**的 ROC-AUC 與佔用率 RMSE 當公平指標)。
+
+依「到最近捷運的距離」(+30 分,完整模型):
+
+| 距離 | ROC-AUC | 佔用率 RMSE | 缺車率 |
+|---|---|---|---|
+| ≤150 m(出口旁) | 0.955 | 0.122 | 16.4% |
+| 150–400 m | 0.964 | 0.116 | 10.9% |
+| 400–800 m | 0.966 | 0.115 | 10.4% |
+| >800 m(較遠) | **0.974** | **0.103** | 7.3% |
+
+- **越靠捷運越難預測**:車流翻動大 → ROC 下降、RMSE 上升。
+- **最難**:三線以上的轉乘大站(PR 0.785 / ROC 0.958)。**最好量**:大容量站(>40 柱,RMSE 0.048 vs 小站 0.094)。
+- ⚠️ **PR-AUC 在出口旁反而最高(0.84)純粹是因為那裡缺車更頻繁(16% vs 7%)**,跨地點比較要看 ROC-AUC + RMSE。
+
+```bash
+python run_geo_breakdown.py --table C:/NYCU/youbike_data/model_table_2026-11.parquet --horizon 30 \
+    --out C:/NYCU/youbike_data/geo_breakdown_h30.csv
+```
+
+> 投影片:`youbike/YouBike-LOO-ablation.pptx`(第 2 頁)。
+
+---
+
+## 7.3 GEO 增益 × 距離:化解矛盾 — `run_geo_lift.py`
+
+矛盾:**遠離捷運反而比較好預測,但 geo 又帶來最大準確度提升?** 把「**沒有 geo**
+(temporal+calendar+weather)」與「**完整**」兩個模型逐桶相減:
+
+| 距離 | ROC 沒geo→有geo | 佔用率 RMSE 降幅 |
+|---|---|---|
+| ≤150 m(出口) | 0.950 → 0.955(**+0.0051**) | **−5.5%** |
+| 150–400 m | 0.959 → 0.964(+0.0044) | −2.7% |
+| 400–800 m | 0.962 → 0.966(+0.0045) | −3.0% |
+| >800 m(遠) | 0.969 → 0.974(+0.0047) | −2.8% |
+| 全體 | 0.961 → 0.966(+0.0046) | −3.3% |
+
+**不矛盾,是兩個不同問題**:(1)**難度**由車流變異決定——遠站就算沒有 geo
+(ROC 0.950→0.969)本來就較易;(2)**geo 的邊際價值**是「在各地疊加一層準確度,並在
+最 volatile 的捷運出口削掉最多誤差(−5.5%)」。機制:`lat/lon + capacity + mrt_distance`
+給每個站一個**指紋**與正確的容量尺度,在需求越獨特的站越有用。
+
+```bash
+python run_geo_lift.py --table C:/NYCU/youbike_data/model_table_2026-11.parquet --horizon 30 \
+    --out C:/NYCU/youbike_data/geo_lift_h30.csv
+```
+
+> 投影片:`youbike/YouBike-LOO-ablation.pptx`(第 3 頁)。
+
 ---
 
 ## 8. GNN 設計與結果
@@ -211,11 +294,21 @@ CSV:`C:/NYCU/youbike_data/cmp_{reg,clf,ablation}_h{15,30,60}.csv`。
 | 檔案 | 功能 |
 |---|---|
 | `build_dataset.py` | 原始快照 → 5 分鐘面板 + 特徵 + 多視野目標,輸出建模表 |
-| `run_compare.py` | persistence / seasonal / linear / LightGBM + ablation,輸出比較表與 CSV |
+| `run_compare.py` | persistence / seasonal / linear / LightGBM + 逐層疊加 ablation,輸出比較表與 CSV |
+| `run_loo.py` | Leave-one-out ablation(逐層拿掉,§7.1) |
+| `run_geo_breakdown.py` | 準確度 × 地點(捷運距離 / 密度 / 容量切片,§7.2) |
+| `run_geo_lift.py` | GEO 增益 × 距離(沒geo vs 完整,§7.3) |
 | `run_gnn.py` | 時空 GNN(GRU + GraphSAGE),同切分同指標評估 |
+| `build_decision_table.py` | 由最佳模型產生 REFILL/OK/REMOVE 調車決策表(給 Streamlit app) |
 | `summarize.py` | 彙總各視野結果 + 產生 `compare_methods.png` |
 | `compare_methods.png` | 投影片用比較圖(排名 + 跨視野趨勢) |
 | `README.md` | 本文件 |
+
+### 投影片(在 `youbike/`)
+| 檔案 | 說明 |
+|---|---|
+| `YouBike-Final-5min.pptx` | 5 分鐘期末報告(動機 / 資料 / 方法 / 結果 + backup 附錄) |
+| `YouBike-LOO-ablation.pptx` | 進階分析 3 頁:LOO、準確度×地點、GEO 增益×距離(§7.1–7.3) |
 
 > 建模表與 CSV 放在 `C:/NYCU/youbike_data/`(檔案大,**不進 git**)。
 

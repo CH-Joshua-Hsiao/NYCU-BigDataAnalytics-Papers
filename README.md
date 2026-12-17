@@ -1,64 +1,73 @@
-# 巨量資料分析：論文報告
+# NYCU 巨量資料分析（Big Data Analytics）
 
-本專案為 NYCU 巨量資料分析課程的論文報告資料，介紹兩篇 2026 年推薦系統領域的論文，並提供自動產生投影片的 Python 腳本與約 15 分鐘的中文講稿。
+陽明交大巨量資料分析課程的作業與專題程式碼，分成兩個部分：
 
-## 報告論文
+| 目錄 | 內容 | 說明 |
+|---|---|---|
+| [`youbike/`](youbike/) | **期末專題** — 台北 YouBike 站點可用性預測 + 調車決策 | 本學期主軸 |
+| [`paper/`](paper/) | **論文報告** — 兩篇 2026 推薦系統論文的導讀與投影片 | 期中作業 |
 
-| 代號 | 論文 | 會議 | 程式碼 |
-|---|---|---|---|
-| Paper A | LISRec: Modeling User Preferences with Learned Item Shortcuts for Sequential Recommendation（`3770854.3780337.pdf`） | KDD '26 | [NEUIR/LISRec](https://github.com/NEUIR/LISRec) |
-| Paper B | Modeling Stage-wise Evolution of User Interests for News Recommendation（`2603.10471v1.pdf`） | WWW '26 | [yikeJin/SEIN](https://github.com/yikeJin/SEIN) |
+---
 
-兩篇論文都在探討同一個問題：使用者的互動紀錄能多準確地反映真正的喜好？
+## 期末專題：YouBike 站點預測與調車
 
-- **Paper A（語意）**：歷史紀錄中有隨手點擊的雜訊。以物品文字語意建立個人化相似度圖，只保留最大連通分量作為「捷徑」來建模使用者。
-- **Paper B（時間）**：使用者興趣會隨時間改變。以全域圖捕捉長期偏好，再把歷史切成時段子圖，用 LSTM 與 self-attention 建模興趣演變。
+> **題目**：預測台北市每個 YouBike 2.0 站點未來 +15 / +30 / +60 分鐘的
+> **佔用率**與**會不會缺車**，並在上面疊一層「要不要調車（REFILL / OK / REMOVE）」的決策。
 
-## 檔案說明
+### 流程一覽
 
-| 檔案 | 說明 |
-|---|---|
-| `make_slides.py` | 從兩篇 PDF 裁切圖表，並產生 16:9 投影片 |
-| `講稿.md` | 約 15 分鐘的中文講稿，每張投影片一段，附建議時間 |
-| `paper_presentation.pptx` | 產生好的投影片（13 張，備忘稿已放入講稿） |
-| `LISRec_詳解.pdf` | Paper A（LISRec）的中文詳解 |
-| `StageWise新聞推薦_詳解.pdf` | Paper B（Stage-wise 新聞推薦）的中文詳解 |
-| `figs/` | 從論文裁切出的圖與表（`a_` 開頭為 Paper A，`b_` 開頭為 Paper B） |
-| `*.pdf` | 兩篇原始論文（CC BY 4.0） |
-
-## 投影片大綱
-
-1. 標題
-2. 為什麼選這兩篇論文
-3. Paper A：問題與動機
-4. Paper A：LISRec 流程
-5. Paper A：案例分析
-6. Paper A：實驗結果
-7. Paper B：問題與動機
-8. Paper B：模型架構
-9. Paper B：訓練目標與實驗設定
-10. Paper B：實驗結果
-11. 兩篇比較
-12. 總結與討論
-13. 感謝與 Q&A
-
-## 使用方式
-
-```bash
-pip install pymupdf python-pptx pillow
-python make_slides.py
+```
+即時資料收集 → 特徵工程 → 建模表 → 方法比較 + ablation → 決策層 → 地圖視覺化
+collect_* / cloud_*   features/   model/build_dataset   model/run_*      model/decision   app/ · flowmap/
 ```
 
-執行後會：
+### 子目錄
 
-1. 依照 `CROPS` 設定，從 PDF 裁切圖表到 `figs/`
-2. 讀取 `講稿.md` 中每個「## 投影片 N｜…」段落，放進對應投影片的備忘稿
-3. 輸出 `paper_presentation.pptx`
+| 目錄 | 負責 | 重點 |
+|---|---|---|
+| [`youbike/`](youbike/README.md) | 即時資料收集器 | 每 5 分鐘抓全站快照（本機 + GitHub Actions 雲端，資料存 `data` 分支） |
+| [`youbike/features/`](youbike/features/README.md) | 特徵工程 | 到最近捷運距離 / 500m 捷運站數、學校距離、行事曆（台灣假日、尖峰）|
+| [`youbike/model/`](youbike/model/README.md) | **建模與方法比較** | persistence → seasonal → linear → **LightGBM** → **ST-GNN**；逐層疊加 + **LOO** ablation、**準確度 × 地點**、**GEO 增益 × 距離** |
+| [`youbike/pipeline/`](youbike/pipeline/README.md) | 早期監督式管線 | 建模表與訓練的前身版本 |
+| [`youbike/app/`](youbike/app/README.md) | Streamlit 地圖 | 缺車熱點圖、調車配對地圖 |
+| [`youbike/flowmap/`](youbike/flowmap/README.md) | 互動流向地圖 | 借還流量 / 預測 / 兩點行程主線（純前端，可離線）|
 
-修改方式：
+### 主要結果（+30 分缺車預測，測試集約 410 萬列）
 
-- **改講稿**：直接編輯 `講稿.md`，重新執行腳本即可更新備忘稿
-- **改投影片內容**：編輯 `make_slides.py` 中的 `build()`
-- **改裁切範圍**：調整 `CROPS` 中的座標（PDF points，頁面大小 612 × 792）
+| 方法 | PR-AUC | 佔用率 RMSE |
+|---|---|---|
+| **LightGBM**（主力）| **0.821** | **0.1143** |
+| ST-GNN（創新模型）| 0.818 | 0.1198 |
+| persistence 慣性 | 0.720 | 0.1259 |
+| seasonal 季節平均 | 0.350 | 0.2248 |
 
-> 若 PowerPoint 正開著 `paper_presentation.pptx`，腳本會因檔案被鎖定而無法寫入，請先關閉再執行。
+- **特徵分層 ablation**：temporal 是骨幹，**geo 是最有用的外加層**，weather 在單月 ≈ 0。
+- **ST-GNN 與 LightGBM 幾乎打平但沒贏** —— 因為空間訊號已被工程化的地理特徵涵蓋（誠實呈現，不硬凹）。
+- 進階分析（`YouBike-LOO-ablation.pptx`）：LOO 驗證、**越靠捷運越難預測**、**geo 在 volatile 的捷運出口削掉最多誤差**。
+
+詳見 [`youbike/model/README.md`](youbike/model/README.md)。
+
+### 投影片
+| 檔案 | 說明 |
+|---|---|
+| `youbike/YouBike-Final-5min.pptx` | 5 分鐘期末報告（動機 / 資料 / 方法 / 結果 + backup 附錄）|
+| `youbike/YouBike-LOO-ablation.pptx` | 進階分析 3 頁（LOO、準確度 × 地點、GEO 增益 × 距離）|
+
+---
+
+## 資料不進版控
+
+- 收集到的即時資料、衍生特徵、建模表、CSV 結果都**不進 git**（見 `.gitignore`）。
+- 隊友整理好的 `processed_2026-12-11.zip`（約 1.3 GB，一整年快照）也**不進 git**；
+  在每台機器各自下載、解壓到一個固定位置（例：`C:/NYCU/youbike_data/`），
+  腳本的資料路徑都是參數，指到你的位置即可。
+- 詳細「在另一台電腦續跑」步驟見 [`youbike/model/README.md`](youbike/model/README.md) §10。
+
+---
+
+## 論文報告（期中）
+
+兩篇 2026 推薦系統論文的中文導讀、詳解與自動產生的投影片，見 [`paper/README.md`](paper/README.md)：
+
+- **Paper A** — LISRec（KDD '26）：用物品語意建捷徑圖，濾掉歷史點擊雜訊。
+- **Paper B** — Stage-wise 新聞推薦（WWW '26）：用時段子圖 + LSTM/attention 建模興趣演變。
